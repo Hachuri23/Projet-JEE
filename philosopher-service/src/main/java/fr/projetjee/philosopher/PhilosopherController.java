@@ -29,9 +29,9 @@ public class PhilosopherController {
     @CircuitBreaker(name = "supervisor", fallbackMethod = "supervisorFallback")
     @PostMapping("/{id}/eat")
     public ResponseEntity<String> eat(
-            @PathVariable Long id,
-            @RequestParam Integer firstFork,
-            @RequestParam Integer secondFork
+            @PathVariable("id") Long id,
+            @RequestParam("firstFork") Integer firstFork,
+            @RequestParam("secondFork") Integer secondFork
     ) {
         ReservationRequest request = new ReservationRequest(id, firstFork, secondFork);
 
@@ -51,9 +51,9 @@ public class PhilosopherController {
     @CircuitBreaker(name = "supervisor", fallbackMethod = "supervisorFallback")
     @PostMapping("/{id}/finish")
     public ResponseEntity<String> finish(
-            @PathVariable Long id,
-            @RequestParam Integer firstFork,
-            @RequestParam Integer secondFork
+            @PathVariable("id") Long id,
+            @RequestParam("firstFork") Integer firstFork,
+            @RequestParam("secondFork") Integer secondFork
     ) {
         ReservationRequest request = new ReservationRequest(id, firstFork, secondFork);
 
