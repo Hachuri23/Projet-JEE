@@ -59,7 +59,7 @@ Le superviseur et le client philosophe communiquent en HTTP. Le superviseur rés
 - Comparer les résultats avec et sans verrou.
 
 ### État dans ce premier push
-La réservation centrale des deux fourchettes est protégée par une méthode synchronisée dans le superviseur. Des tests unitaires couvrent l'attribution, le refus d'une ressource occupée et la libération par son propriétaire. Les tests de concurrence multi-requêtes restent à renforcer.
+La réservation centrale des deux fourchettes est protégée par une méthode synchronisée dans le superviseur. Des tests unitaires couvrent l'attribution, le refus d'une ressource occupée et la libération par son propriétaire. Un test de concurrence lance 30 demandes simultanées sur les mêmes fourchettes et vérifie qu'un seul philosophe obtient la réservation. Ce test ne prouve pas formellement toutes les exécutions possibles.
 
 ## Section 3.3 — Protocole distribué par jetons
 
@@ -105,7 +105,7 @@ Non implémenté. Cette partie constituera une variante distincte de l'architect
 - Documenter les résultats observés et les limites de la stratégie de test.
 
 ### État dans ce premier push
-Des tests unitaires du superviseur sont présents. Les tests d'intégration, de concurrence multi-services et de résilience avec Resilience4j restent à ajouter.
+Des tests unitaires et un test de concurrence du gestionnaire de fourchettes sont présents. Le service philosophe utilise Resilience4j avec Retry, Circuit Breaker et fallback lorsque le superviseur est inaccessible. Les tests d'intégration multi-services, les scénarios automatisés de panne et les tests de TimeLimiter restent à ajouter.
 
 ## Section 6 — Approche DevOps
 
@@ -127,7 +127,7 @@ Des tests unitaires du superviseur sont présents. Les tests d'intégration, de 
 - Ajouter la collecte des logs et des indicateurs utiles au suivi.
 
 ### État dans ce premier push
-Les choix et étapes sont identifiés. Docker, Kafka dans l'application, Kubernetes et CI/CD ne sont pas encore intégrés.
+Une première pipeline GitHub Actions exécute `mvn clean verify` avec Java 17 à chaque push sur la branche de travail et lors des pull requests vers main. Docker, Kafka dans l'application, Kubernetes et le déploiement automatisé restent à intégrer.
 
 ## Ordre de réalisation proposé
 
