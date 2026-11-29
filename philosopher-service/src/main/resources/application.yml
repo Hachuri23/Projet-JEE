@@ -7,3 +7,20 @@ spring:
 
 supervisor:
   url: ${SUPERVISOR_URL:http://localhost:8081}
+resilience4j:
+  retry:
+    instances:
+      supervisor:
+        max-attempts: 2
+        wait-duration: 500ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+  circuitbreaker:
+    instances:
+      supervisor:
+        sliding-window-size: 4
+        minimum-number-of-calls: 2
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 5s
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
