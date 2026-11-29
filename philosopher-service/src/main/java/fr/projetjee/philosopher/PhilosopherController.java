@@ -1,5 +1,7 @@
 package fr.projetjee.philosopher;
 
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -23,6 +25,8 @@ public class PhilosopherController {
         this.supervisorUrl = supervisorUrl;
     }
 
+    @Retry(name = "supervisor", fallbackMethod = "supervisorFallback")
+    @CircuitBreaker(name = "supervisor", fallbackMethod = "supervisorFallback")
     @PostMapping("/{id}/eat")
     public ResponseEntity<String> eat(
             @PathVariable Long id,
@@ -43,6 +47,8 @@ public class PhilosopherController {
         }
     }
 
+    @Retry(name = "supervisor", fallbackMethod = "supervisorFallback")
+    @CircuitBreaker(name = "supervisor", fallbackMethod = "supervisorFallback")
     @PostMapping("/{id}/finish")
     public ResponseEntity<String> finish(
             @PathVariable Long id,
@@ -62,6 +68,16 @@ public class PhilosopherController {
         } catch (HttpStatusCodeException exception) {
             return ResponseEntity.status(exception.getStatusCode()).body(exception.getResponseBodyAsString());
         }
+    }
+
+    public ResponseEntity<String> supervisorFallback(
+            Long id,
+            Integer firstFork,
+            Integer secondFork,
+            Throwable exception
+    ) {
+        return ResponseEntity.status(503)
+                .body("Le superviseur est temporairement indisponible. Réessayez plus tard.");
     }
 
     private record ReservationRequest(
