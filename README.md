@@ -61,8 +61,26 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/1/fi
 À la racine :
 
 ```powershell
-mvn clean test
+mvn clean verify
 ```
+
+Le test de concurrence lance plusieurs demandes simultanées sur les mêmes fourchettes et vérifie qu'une seule réservation est accordée.
+
+## Tester la résilience
+
+1. Démarrer les deux services.
+2. Arrêter le superviseur sur le terminal où il tourne.
+3. Envoyer une demande depuis le service philosophe :
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/3/eat?firstFork=3&secondFork=4"
+```
+
+Le service philosophe effectue une nouvelle tentative puis renvoie une réponse de repli HTTP 503 si le superviseur reste inaccessible. Le Circuit Breaker limite ensuite les appels vers le service défaillant pendant sa période d'ouverture. Redémarrer le superviseur pour poursuivre les essais.
+
+## Intégration continue
+
+Le workflow GitHub Actions situé dans `.github/workflows/maven.yml` lance `mvn clean verify` avec Java 17 lors des push et des pull requests.
 
 ## État du projet
 
