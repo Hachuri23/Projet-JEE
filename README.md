@@ -1,224 +1,204 @@
 # Projet JEE — Philosophes distribués
 
-## 1. Présentation du projet
+## 1. Présentation
 
-Ce projet implémente le problème classique des **philosophes mangeurs** à l'aide de microservices Spring Boot.
-
-Plusieurs philosophes partagent des fourchettes. Pour pouvoir manger, chaque philosophe doit réserver deux fourchettes. Le système doit empêcher deux philosophes d'utiliser simultanément la même fourchette.
-
-Ce premier incrément repose sur deux microservices indépendants :
+Ce projet met en œuvre le problème des philosophes mangeurs avec plusieurs microservices Spring Boot. Il rassemble les principales notions travaillées dans les TPs : instances et conteneurs Docker, communication REST, événements Kafka, découverte de services et résilience.
 
 | Service | Port | Rôle |
 | --- | ---: | --- |
-| `supervisor-service` | 8081 | Gère les réservations des fourchettes |
-| `philosopher-service` | 8080 | Permet à un philosophe de demander et libérer ses fourchettes |
+| `discovery-service` | 8761 | Registre Eureka pour la découverte des services |
+| `supervisor-service` | 8081 | Réservation et libération atomiques des fourchettes |
+| `philosopher-service` | 8080 | API d'un philosophe, appels au superviseur et publication d'événements |
+| `monitor-service` | 8082 | Consommation des événements Kafka et suivi de l'état des philosophes |
 
-Le superviseur centralise les réservations et garantit qu'une fourchette ne peut être attribuée qu'à un seul philosophe à la fois.
+Kafka écoute sur le port 9092. Le projet reste organisé en modules Maven indépendants.
 
 ## 2. Prérequis
 
-Avant de commencer, assurez-vous d'avoir installé :
+Pour le lancement local :
+- Java 17 ;
+- Maven 3.9 ou supérieur.
 
-- **Java 17**
-- **Maven 3.9 ou supérieur**
-- **Git**
+Pour le lancement complet avec Docker :
+- Docker Desktop avec Docker Compose.
 
-Pour vérifier les installations dans PowerShell :
+Vérification sous PowerShell :
 
 ```powershell
 java -version
 mvn -version
-git --version
+docker --version
+docker compose version
 ```
 
-## 3. Récupérer et ouvrir le projet
+## 3. Démarrage complet avec Docker Compose
 
-Clonez le dépôt :
+Depuis la racine du dépôt, lancez :
 
 ```powershell
-git clone https://github.com/Hachuri23/Projet-JEE.git
-cd Projet-JEE
+docker compose up --build
 ```
 
-Toutes les commandes Maven suivantes doivent être exécutées depuis la racine du dépôt, c'est-à-dire le dossier qui contient le `pom.xml` parent ainsi que les dossiers `supervisor-service` et `philosopher-service`.
+Compose construit les images des quatre microservices et démarre Kafka. Il lance deux instances du service philosophe, publiées sur les ports 8080 et 8083, pour illustrer l'exécution de plusieurs instances d'une même application.
 
-## 4. Démarrer les microservices
+Interfaces utiles :
+- Eureka : [http://localhost:8761](http://localhost:8761)
+- Superviseur : [http://localhost:8081](http://localhost:8081)
+- Philosophe, instance 1 : [http://localhost:8080](http://localhost:8080)
+- Philosophe, instance 2 : [http://localhost:8083](http://localhost:8083)
+- Moniteur : [http://localhost:8082](http://localhost:8082)
 
-Les deux services doivent fonctionner simultanément. Ouvrez donc **deux terminaux PowerShell** depuis la racine du projet.
+Pour arrêter les conteneurs :
 
-### Terminal 1 — Démarrer le superviseur
+```powershell
+docker compose down
+```
+
+Pour supprimer également les données Kafka conservées dans les volumes éventuels, utilisez `docker compose down -v`.
+
+## 4. Démarrage local avec Maven
+
+Le lancement Maven permet de démarrer les services sans conteneuriser les applications. Pour bénéficier de la découverte de services, démarrez Eureka dans un premier terminal :
+
+```powershell
+mvn -pl discovery-service spring-boot:run
+```
+
+Puis démarrez le superviseur :
 
 ```powershell
 mvn -pl supervisor-service spring-boot:run
 ```
 
-Le superviseur démarre sur [http://localhost:8081](http://localhost:8081).
-
-Son rôle est de gérer les fourchettes disponibles et les réservations.
-
-### Terminal 2 — Démarrer le service philosophe
+Démarrez ensuite le service philosophe :
 
 ```powershell
 mvn -pl philosopher-service spring-boot:run
 ```
 
-Le service philosophe démarre sur [http://localhost:8080](http://localhost:8080).
+Enfin, si Kafka est disponible sur `localhost:9092`, démarrez le moniteur :
 
-Il reçoit les demandes des philosophes et communique avec le superviseur pour réserver les fourchettes.
+```powershell
+mvn -pl monitor-service spring-boot:run
+```
 
-**À ce stade, les deux services doivent être démarrés pour pouvoir tester le projet.**
+Sans Eureka, le service philosophe conserve l'URL de secours `http://localhost:8081`. Sans Kafka, les réservations REST restent utilisables, mais les événements ne peuvent pas être consommés par le moniteur. Pour tester l'ensemble des TPs, préférez Docker Compose.
 
-## 5. Essayer le projet : scénario pas à pas
+## 5. Tester les réservations REST (TP2)
 
-Nous allons simuler deux philosophes qui essaient de manger avec des fourchettes partagées. Exécutez les commandes suivantes dans un troisième terminal PowerShell.
-
-### Étape 1 — Le philosophe 1 demande deux fourchettes
+Demander les fourchettes 1 et 2 au nom du philosophe 1 :
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/1/eat?firstFork=1&secondFork=2"
 ```
 
-Le philosophe 1 demande les fourchettes 1 et 2. Si elles sont disponibles, le superviseur les lui attribue.
-
-### Étape 2 — Le philosophe 2 essaie de prendre une fourchette déjà réservée
+Un deuxième philosophe ne peut pas réserver la fourchette 2 tant qu'elle est détenue :
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/2/eat?firstFork=2&secondFork=3"
+Invoke-RestMethod -Method Post -Uri "http://localhost:8083/api/philosophers/2/eat?firstFork=2&secondFork=3"
 ```
 
-Cette fois, le philosophe 2 demande les fourchettes 2 et 3. Mais la fourchette 2 est déjà utilisée par le philosophe 1.
-
-**Résultat attendu :** la réservation est refusée, car deux philosophes ne peuvent pas posséder la même fourchette simultanément.
-
-### Étape 3 — Vérifier l'état des fourchettes
-
-Interrogez directement le superviseur :
+Consulter les réservations :
 
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8081/api/supervisor/forks"
 ```
 
-Cette requête permet de consulter l'état des réservations et de vérifier quelles fourchettes sont occupées.
-
-### Étape 4 — Le philosophe 1 termine son repas
-
-Le philosophe 1 libère ses deux fourchettes :
+Libérer les fourchettes du philosophe 1 :
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/1/finish?firstFork=1&secondFork=2"
 ```
 
-Les fourchettes 1 et 2 redeviennent disponibles.
+Le superviseur vérifie que le philosophe qui libère les fourchettes en est bien le propriétaire.
 
-### Étape 5 — Le philosophe 2 réessaie
+## 6. Tester Kafka et le moniteur (TP3)
 
-Relancez la demande du philosophe 2 :
+Chaque réservation acceptée publie un événement `START_EATING`. Chaque libération acceptée publie un événement `FINISH_EATING`. Le service moniteur consomme le topic `philosopher-events` et conserve le dernier état connu de chaque philosophe.
 
-```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/2/eat?firstFork=2&secondFork=3"
-```
-
-Cette fois, les deux fourchettes sont disponibles et la réservation peut être acceptée.
-
-Vous venez de tester le fonctionnement principal du projet.
-
-## 6. Tester la concurrence
-
-Le projet contient un test de concurrence qui envoie plusieurs demandes de réservation sur les mêmes fourchettes.
-
-L'objectif est de vérifier que :
-
-- Plusieurs demandes peuvent arriver simultanément.
-- Une fourchette ne peut jamais être attribuée à deux philosophes différents.
-- Une seule réservation concurrente peut obtenir les fourchettes concernées.
-
-Pour lancer les tests du projet, exécutez depuis la racine :
+Consulter l'état observé :
 
 ```powershell
-mvn clean verify
+Invoke-RestMethod -Uri "http://localhost:8082/api/monitor/philosophers"
 ```
 
-Cette commande compile les deux services et exécute les tests automatisés.
+Consulter le nombre d'événements reçus :
 
-## 7. Tester la résilience
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8082/api/monitor/events"
+```
 
-Le projet intègre un mécanisme de résilience avec un **Retry** et un **Circuit Breaker**.
+L'état du moniteur est en mémoire : il est reconstruit à partir des événements relus par le consommateur après son redémarrage, selon la politique de rétention et les offsets Kafka. Il ne s'agit pas d'une base de données persistante applicative.
 
-L'objectif est de vérifier le comportement du service philosophe lorsque le superviseur devient indisponible.
+## 7. Tester la découverte de services (TP4)
 
-1. Démarrez les deux microservices.
-2. Arrêtez le superviseur en interrompant son terminal avec `Ctrl + C`.
-3. Envoyez une nouvelle demande de réservation :
+Ouvrir [http://localhost:8761](http://localhost:8761). Les services qui se sont enregistrés auprès d'Eureka apparaissent dans le registre.
+
+Le service philosophe recherche `supervisor-service` dans le registre avant d'effectuer son appel REST. Si aucune instance n'est enregistrée, il utilise l'URL de secours configurée par `SUPERVISOR_URL`.
+
+## 8. Tester la résilience (TP5)
+
+Le service philosophe utilise :
+- **Retry** : une seconde tentative pour les erreurs réseau temporaires ;
+- **Circuit Breaker** : limite les appels vers un superviseur qui échoue de façon répétée ;
+- **Fallback** : retourne HTTP 503 si le superviseur est indisponible ;
+- **TimeLimiter** : limite à trois secondes l'attente de l'appel asynchrone au superviseur.
+
+Pour tester l'indisponibilité, arrêtez le conteneur du superviseur :
+
+```powershell
+docker compose stop supervisor-service
+```
+
+Puis envoyez une demande :
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/3/eat?firstFork=3&secondFork=4"
 ```
 
-**Résultat attendu :**
+Le service philosophe finit par retourner une réponse HTTP 503. Ce scénario vérifie surtout le Retry, le Circuit Breaker et le fallback. Le TimeLimiter protège les appels asynchrones qui dépassent la durée configurée.
 
-- Le service philosophe tente de contacter le superviseur.
-- Il effectue une nouvelle tentative en cas d'échec.
-- Si le superviseur reste inaccessible, le service renvoie une réponse HTTP 503 (*Service Unavailable*).
-- Le Circuit Breaker limite temporairement les appels vers le service défaillant.
-
-Redémarrez le superviseur pour reprendre les essais.
-
-## 8. Intégration continue
-
-Le workflow GitHub Actions situé dans `.github/workflows/maven.yml` lance `mvn clean verify` avec Java 17 lors des push et des pull requests.
-
-## 9. État actuel du projet
-
-Ce premier incrément constitue une base de communication entre microservices.
-
-| Fonctionnalité | État |
-| --- | --- |
-| Architecture Spring Boot à deux microservices | Implémentée |
-| Communication HTTP entre les services | Implémentée |
-| Réservation centralisée des fourchettes | Implémentée |
-| Libération des fourchettes | Implémentée |
-| Protection contre les réservations concurrentes | Testée |
-| Retry et Circuit Breaker | Implémentés |
-| Workflow GitHub Actions | Configuré |
-| Protocole distribué par jetons | À développer |
-| Kafka | À développer |
-| ZooKeeper | À développer |
-| Tests de charge avancés | À développer |
-| Docker et Kubernetes | À développer |
-
-Pour comprendre la correspondance entre le cahier des charges, les TPs et les fonctionnalités restantes, consultez [docs/avancement-cahier-des-charges.md](docs/avancement-cahier-des-charges.md).
-
-## 10. Résumé : démarrage rapide
-
-**Terminal 1 — Superviseur :**
+Redémarrer le superviseur :
 
 ```powershell
-mvn -pl supervisor-service spring-boot:run
+docker compose start supervisor-service
 ```
 
-**Terminal 2 — Philosophe :**
+## 9. Tests automatisés
+
+Depuis la racine du projet :
 
 ```powershell
-mvn -pl philosopher-service spring-boot:run
+mvn clean verify
 ```
 
-**Terminal 3 — Tester les interactions :**
+Les tests couvrent notamment :
+- l'attribution et le refus de réservation ;
+- la libération par le propriétaire ;
+- un scénario de concurrence avec plusieurs demandes simultanées ;
+- la mise à jour de l'état du moniteur à la réception d'événements.
 
-```powershell
-# Philosophe 1 demande les fourchettes 1 et 2
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/1/eat?firstFork=1&secondFork=2"
+Les tests unitaires du moniteur ne remplacent pas encore un test d'intégration Kafka qui démarre un broker réel.
 
-# Philosophe 2 essaie d'utiliser la fourchette 2
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/2/eat?firstFork=2&secondFork=3"
+## 10. État d'avancement des notions des TPs
 
-# Vérifier les réservations
-Invoke-RestMethod -Uri "http://localhost:8081/api/supervisor/forks"
+| TP | Notion | État dans le dépôt |
+| --- | --- | --- |
+| TP1 | Instances Spring Boot et conteneurisation Docker | Images Docker et Compose ajoutés ; deux instances du philosophe prévues |
+| TP2 | Communication REST entre microservices | Implémentée |
+| TP3 | Producteur Kafka, consommateur et suivi des événements | Producteur, topic et moniteur ajoutés ; tests d'intégration Kafka à compléter |
+| TP4 | Enregistrement et découverte de services | Serveur Eureka et clients ajoutés |
+| TP5 | Fallback, Retry, Circuit Breaker et TimeLimiter | Configurés dans le service philosophe |
 
-# Philosophe 1 libère ses fourchettes
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/1/finish?firstFork=1&secondFork=2"
+Le statut technique doit être confirmé par une exécution locale de `mvn clean verify` et de `docker compose up --build`. Une configuration présente dans le dépôt n'est pas considérée comme validée tant que ces commandes n'ont pas été exécutées avec succès.
 
-# Philosophe 2 réessaie
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/philosophers/2/eat?firstFork=2&secondFork=3"
-```
+## 11. Périmètre restant hors du socle des TPs
 
-Vous pouvez maintenant observer les interactions entre les deux microservices et comprendre comment les réservations sont gérées.
+Les fonctionnalités suivantes relèvent des autres parties du cahier des charges et ne sont pas déclarées terminées par cette mise à jour :
+- protocole distribué par jetons entre philosophes ;
+- coordination distribuée avancée et ZooKeeper ;
+- déploiement Kubernetes ;
+- tests de charge et campagnes de panne approfondies ;
+- persistance durable de l'état du moniteur.
+
+Le détail de la correspondance avec le cahier des charges est maintenu dans [docs/avancement-cahier-des-charges.md](docs/avancement-cahier-des-charges.md).

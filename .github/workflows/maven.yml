@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/premier-push
+      - feature/completion-tps-obligatoires
   pull_request:
     branches:
       - main
@@ -26,3 +27,9 @@ jobs:
 
       - name: Build and test
         run: mvn -B clean verify
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build Docker images
+        run: docker compose build

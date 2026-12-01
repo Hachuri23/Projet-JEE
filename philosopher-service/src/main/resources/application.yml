@@ -4,9 +4,28 @@ server:
 spring:
   application:
     name: philosopher-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
 supervisor:
   url: ${SUPERVISOR_URL:http://localhost:8081}
+
+app:
+  kafka:
+    topic: philosopher-events
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    instance-id: ${spring.application.name}:${random.value}
+
 resilience4j:
   retry:
     instances:
@@ -24,3 +43,8 @@ resilience4j:
         wait-duration-in-open-state: 5s
         record-exceptions:
           - org.springframework.web.client.ResourceAccessException
+  timelimiter:
+    instances:
+      supervisor:
+        timeout-duration: 3s
+        cancel-running-future: true

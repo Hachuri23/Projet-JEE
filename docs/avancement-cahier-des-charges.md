@@ -1,6 +1,16 @@
 # Correspondance entre le cahier des charges, les TPs et le projet
 
-Ce document sépare les notions déjà abordées dans les TPs des fonctionnalités qui restent à concevoir ou à développer. Une notion étudiée en TP n'est pas considérée comme une fonctionnalité du projet tant qu'elle n'est pas intégrée et testée dans ce dépôt.
+Ce document distingue les notions étudiées en TP, leur intégration dans le dépôt et les exigences plus larges du projet. Une configuration ajoutée n'est considérée comme validée qu'après exécution des tests correspondants.
+
+## Bilan des TPs
+
+| TP | Notion travaillée | Intégration dans le dépôt | Validation connue |
+| --- | --- | --- | --- |
+| TP1 | Instances Spring Boot et Docker | Dockerfile commun et Docker Compose ajoutés ; deux instances du service philosophe sont définies | Build Docker à exécuter |
+| TP2 | Communication REST entre microservices | Philosophe appelle le superviseur en HTTP ; réservation et libération exposées | CI Maven déjà verte avant cette évolution ; nouvelle compilation à confirmer |
+| TP3 | Kafka, producteurs et consommateurs | Événements de début/fin de repas publiés par le philosophe ; moniteur consommateur et endpoints REST | Tests unitaires du moniteur ajoutés ; intégration avec broker réel à exécuter |
+| TP4 | Enregistrement et découverte de services | Serveur Eureka et clients Eureka ; le philosophe recherche le superviseur dans le registre | Vérification via l'interface Eureka à effectuer |
+| TP5 | Fallback, Retry, Circuit Breaker et TimeLimiter | Retry, Circuit Breaker, fallback et TimeLimiter configurés sur les appels asynchrones au superviseur | Scénario de timeout à valider en exécution |
 
 ## Section 1 — Philosophes gâtés
 
@@ -13,15 +23,16 @@ Ce document sépare les notions déjà abordées dans les TPs des fonctionnalit�
 - TP1 : bases de l'architecture microservices et de l'environnement Docker.
 - TP3 : échange de messages avec Apache Kafka, notamment la publication et la consommation d'événements.
 
-### À réaliser dans le projet
-- Définir un événement commun : identifiant du philosophe, type d'événement, horodatage et informations utiles.
-- Faire publier par chaque philosophe ses événements de cycle de vie.
-- Créer un service moniteur consommant les événements Kafka.
-- Afficher ou exposer l'état observé des philosophes.
-- Tester plusieurs producteurs et vérifier la réception des événements.
+### Réalisation dans le dépôt
+- Le service philosophe publie un événement JSON `START_EATING` après une réservation acceptée.
+- Il publie un événement JSON `FINISH_EATING` après une libération acceptée.
+- Les événements contiennent l'identifiant du philosophe, le type d'événement, les identifiants des fourchettes et un horodatage.
+- Le topic utilisé est `philosopher-events`.
+- Le service `monitor-service` consomme les événements et expose le dernier état connu de chaque philosophe.
+- Docker Compose démarre deux instances du service philosophe.
 
-### État dans ce premier push
-Architecture et périmètre documentés. Le producteur Kafka, le consommateur et le moniteur restent à implémenter.
+### État
+Socle producteur/consommateur et moniteur ajouté. Le test unitaire vérifie le traitement d'événements par le moniteur. Un test d'intégration avec un broker Kafka réel, les scénarios de redémarrage et la persistance durable de l'état restent à compléter.
 
 ## Section 2 — Philosophes avec superviseur
 
@@ -33,14 +44,13 @@ Architecture et périmètre documentés. Le producteur Kafka, le consommateur et
 ### Déjà étudié dans les TPs
 - TP2 : création de microservices Spring Boot indépendants et communication HTTP entre services.
 
-### À réaliser dans le projet
-- Exposer les opérations de réservation et de libération.
-- Faire appeler le superviseur par les microservices philosophes.
-- Comparer une attribution naïve, fourchette par fourchette, avec une réservation des deux fourchettes en une opération.
-- Écrire des tests qui mettent en évidence les situations de blocage possibles dans la version naïve.
+### Réalisation dans le dépôt
+- Le superviseur expose les opérations de réservation et de libération.
+- Le service philosophe appelle le superviseur par HTTP.
+- Le superviseur réserve les deux fourchettes dans une opération atomique.
 
-### État dans ce premier push
-Le superviseur et le client philosophe communiquent en HTTP. Le superviseur réserve les deux fourchettes dans une opération atomique. La version naïve demandée pour l'étude comparative reste à ajouter.
+### État
+Communication REST et réservation atomique présentes. La version naïve demandée pour l'étude comparative — réservation fourchette par fourchette et démonstration de ses limites — reste à ajouter si elle est exigée dans le rendu du projet.
 
 ## Section 3 — Section critique et exclusion mutuelle
 
@@ -52,14 +62,13 @@ Le superviseur et le client philosophe communiquent en HTTP. Le superviseur rés
 ### Déjà étudié dans les TPs
 - TP2 : accès concurrents aux services et synchronisation ; les notions de section critique et de verrou sont à approfondir dans le projet.
 
-### À réaliser dans le projet
-- Délimiter précisément la section critique qui lit et modifie l'état des fourchettes.
-- Garantir l'atomicité de la vérification et de la réservation des deux ressources.
-- Tester des demandes concurrentes et vérifier qu'une fourchette n'est jamais attribuée à deux philosophes.
-- Comparer les résultats avec et sans verrou.
+### Réalisation dans le dépôt
+- La réservation centrale des deux fourchettes est protégée par une méthode synchronisée dans le superviseur.
+- Les tests unitaires couvrent l'attribution, le refus d'une ressource occupée et la libération par son propriétaire.
+- Un test de concurrence lance 30 demandes simultanées sur les mêmes fourchettes et vérifie qu'un seul philosophe obtient la réservation.
 
-### État dans ce premier push
-La réservation centrale des deux fourchettes est protégée par une méthode synchronisée dans le superviseur. Des tests unitaires couvrent l'attribution, le refus d'une ressource occupée et la libération par son propriétaire. Un test de concurrence lance 30 demandes simultanées sur les mêmes fourchettes et vérifie qu'un seul philosophe obtient la réservation. Ce test ne prouve pas formellement toutes les exécutions possibles.
+### État
+Socle d'exclusion mutuelle présent et testé sur le scénario concurrent décrit. Le test ne prouve pas formellement toutes les exécutions possibles. Une comparaison automatisée avec et sans verrou reste à ajouter si elle est explicitement demandée.
 
 ## Section 3.3 — Protocole distribué par jetons
 
@@ -73,16 +82,8 @@ La réservation centrale des deux fourchettes est protégée par une méthode sy
 - TP2 : communication HTTP entre microservices.
 - Les TPs fournissent les bases de communication ; ils ne réalisent pas le protocole distribué spécifique demandé ici.
 
-### À réaliser dans le projet
-- Définir les états locaux d'un philosophe et la structure d'une demande horodatée.
-- Définir les règles de circulation et de transfert des jetons.
-- Implémenter la diffusion, la réception et la mémorisation des demandes.
-- Garantir l'unicité d'utilisation de chaque fourchette.
-- Définir et tester une stratégie d'équité, de retransmission et de reprise après panne.
-- Tracer les exécutions pour analyser interblocages et famine.
-
-### État dans ce premier push
-Non implémenté. Cette partie constituera une variante distincte de l'architecture avec superviseur.
+### État
+Non implémenté. Cette partie constitue une variante distincte de l'architecture avec superviseur et reste hors du périmètre des seuls compléments techniques TP1 à TP5.
 
 ## Section 4 — Tests
 
@@ -97,15 +98,14 @@ Non implémenté. Cette partie constituera une variante distincte de l'architect
 - TP5 : fallback, Retry, Circuit Breaker et TimeLimiter avec Resilience4j pour gérer les défaillances d'un service distant.
 - JUnit et les tests Spring Boot constituent la base de validation des composants.
 
-### À réaliser dans le projet
-- Compléter les tests unitaires des règles métier et des états des philosophes.
-- Démarrer plusieurs services dans des tests d'intégration.
-- Simuler des accès concurrents et contrôler l'exclusion mutuelle.
-- Simuler des pannes réseau, des réponses lentes et l'arrêt d'un philosophe.
-- Documenter les résultats observés et les limites de la stratégie de test.
+### Réalisation dans le dépôt
+- Tests unitaires du gestionnaire de fourchettes et test de concurrence présents.
+- Tests unitaires du moniteur ajoutés pour vérifier les états `EATING` et `THINKING`.
+- Le service philosophe utilise Retry, Circuit Breaker et fallback.
+- Le TimeLimiter est configuré sur les opérations asynchrones, avec une limite de trois secondes.
 
-### État dans ce premier push
-Des tests unitaires et un test de concurrence du gestionnaire de fourchettes sont présents. Le service philosophe utilise Resilience4j avec Retry, Circuit Breaker et fallback lorsque le superviseur est inaccessible. Les tests d'intégration multi-services, les scénarios automatisés de panne et les tests de TimeLimiter restent à ajouter.
+### État
+Les tests unitaires existants sont présents. Les tests d'intégration multi-services, l'intégration Kafka avec broker réel et les scénarios automatisés de timeout/panne restent à exécuter ou à compléter.
 
 ## Section 6 — Approche DevOps
 
@@ -119,24 +119,38 @@ Des tests unitaires et un test de concurrence du gestionnaire de fourchettes son
 - TP1 : premières manipulations de conteneurs Docker.
 - TP3 : producteurs, consommateurs et échanges via Kafka.
 
-### À réaliser dans le projet
-- Écrire les Dockerfiles des microservices et un fichier Compose pour l'environnement local.
-- Ajouter Kafka et la configuration des topics.
-- Décrire les déploiements, services et configurations Kubernetes.
-- Mettre en place une pipeline CI/CD qui compile, exécute les tests et construit les images.
-- Ajouter la collecte des logs et des indicateurs utiles au suivi.
+### Réalisation dans le dépôt
+- Dockerfile multi-stage pour construire les quatre microservices.
+- Fichier Docker Compose pour Kafka, Eureka, le superviseur, deux instances du philosophe et le moniteur.
+- Pipeline GitHub Actions exécutant `mvn clean verify` avec Java 17 sur push et pull request.
 
-### État dans ce premier push
-Une première pipeline GitHub Actions exécute `mvn clean verify` avec Java 17 à chaque push sur la branche de travail et lors des pull requests vers main. Docker, Kafka dans l'application, Kubernetes et le déploiement automatisé restent à intégrer.
+### État
+Les fichiers Docker et Compose ainsi que l'intégration Kafka sont ajoutés. Le build des images et le démarrage de l'ensemble doivent être vérifiés sur une machine disposant de Docker. Kubernetes et le déploiement automatisé des images ne sont pas intégrés.
 
-## Ordre de réalisation proposé
+## TP4 — Découverte de services
 
-1. Stabiliser et tester les services philosophe et superviseur.
-2. Ajouter les événements Kafka et le moniteur.
-3. Étendre les tests unitaires, d'intégration, de concurrence et de résilience.
-4. Concevoir puis implémenter le protocole distribué par jetons.
-5. Ajouter Docker Compose, Kubernetes et la CI/CD.
+Le document TP4 disponible indique la reproduction d'un guide Spring sur l'enregistrement et la découverte de services. Le dépôt utilise Eureka :
+- `discovery-service` héberge le registre ;
+- le superviseur et le philosophe s'enregistrent comme clients ;
+- le philosophe recherche le service logique `supervisor-service` avant son appel HTTP ;
+- une URL de secours est conservée pour le lancement local sans registre.
+
+La présence du serveur et des clients dans le code ne remplace pas une vérification d'exécution de l'enregistrement et de la découverte.
+
+## Ordre de validation restant
+
+1. Exécuter `mvn clean verify` à la racine.
+2. Exécuter `docker compose up --build` et vérifier que Kafka, Eureka, le superviseur, les deux instances du philosophe et le moniteur démarrent.
+3. Vérifier l'enregistrement des services dans Eureka.
+4. Réserver puis libérer des fourchettes et consulter les événements dans le moniteur.
+5. Arrêter le superviseur et vérifier la réponse de repli ; provoquer un appel lent pour valider spécifiquement le TimeLimiter.
+6. Ajouter les tests d'intégration Kafka et multi-services.
 
 ## Limites connues
 
-Le premier incrément ne constitue pas une implémentation complète du cahier des charges. La réservation synchronisée protège l'état partagé à l'intérieur d'une instance du superviseur ; elle ne remplace pas un verrou distribué et ne constitue pas le protocole par jetons de la section 3.3.
+- Le protocole distribué par jetons n'est pas implémenté.
+- ZooKeeper n'est pas intégré.
+- Kubernetes n'est pas intégré.
+- Les tests actuels ne constituent pas une preuve formelle de correction.
+- Le moniteur conserve son état en mémoire et ne fournit pas de stockage applicatif durable.
+- Les tests d'intégration Kafka et les validations complètes Docker/Eureka/TimeLimiter restent à exécuter.
