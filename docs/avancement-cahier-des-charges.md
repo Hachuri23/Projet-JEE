@@ -140,7 +140,7 @@ La présence du serveur et des clients dans le code ne remplace pas une vérific
 ## Ordre de validation restant
 
 1. Exécuter `mvn clean verify` à la racine.
-2. Exécuter `docker compose up --build` et vérifier que les cinq composants d'infrastructure/application démarrent.
+2. Exécuter `docker compose up --build` et vérifier que Kafka, Eureka, le superviseur, les deux instances du philosophe et le moniteur démarrent.
 3. Vérifier l'enregistrement des services dans Eureka.
 4. Réserver puis libérer des fourchettes et consulter les événements dans le moniteur.
 5. Arrêter le superviseur et vérifier la réponse de repli ; provoquer un appel lent pour valider spécifiquement le TimeLimiter.
