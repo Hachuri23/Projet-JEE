@@ -14,7 +14,7 @@ Docker n'est pas nécessaire pour lancer les deux services actuels. Il sera néc
 Cloner la branche de travail :
 
 ```powershell
-git clone -b feature/premier-push https://github.com/Hachuri23/Projet-JEE.git
+git clone https://github.com/Hachuri23/Projet-JEE.git
 cd Projet-JEE
 ```
 
@@ -31,23 +31,24 @@ Compiler et exécuter les tests :
 mvn clean verify
 ```
 
-## 3. Démarrer les microservices
+## 3. Démarrer les services
 
-Ouvrir deux terminaux PowerShell dans le dossier du projet.
-
-Terminal 1 :
+Pour démarrer l'ensemble de l'environnement (Eureka, Kafka, superviseur, deux instances du philosophe et moniteur), utiliser Docker Compose depuis la racine :
 
 ```powershell
+docker compose up --build
+```
+
+Pour un lancement Maven manuel, démarrer dans des terminaux séparés :
+
+```powershell
+mvn -pl discovery-service spring-boot:run
 mvn -pl supervisor-service spring-boot:run
-```
-
-Terminal 2 :
-
-```powershell
 mvn -pl philosopher-service spring-boot:run
+mvn -pl monitor-service spring-boot:run
 ```
 
-Le superviseur écoute sur le port 8081. Le service philosophe écoute sur le port 8080.
+Le lancement manuel du moniteur nécessite Kafka disponible sur localhost:9092. Le superviseur écoute sur le port 8081, le philosophe sur 8080, le moniteur sur 8082 et Eureka sur 8761.
 
 ## 4. Tester la réservation des fourchettes
 
@@ -113,7 +114,7 @@ Le service philosophe effectue une nouvelle tentative puis utilise le fallback s
 
 Redémarrer ensuite le superviseur.
 
-Le projet utilise Retry et Circuit Breaker. Le TimeLimiter étudié dans le TP5 n'est pas encore intégré.
+Le projet utilise Retry, Circuit Breaker, fallback et TimeLimiter. Le TimeLimiter limite à trois secondes l'attente de l'appel asynchrone.
 
 ## 7. Intégration continue
 
@@ -226,7 +227,7 @@ Chaque philosophe pourrait publier ses changements d'état. Le moniteur consomme
 
 ### Lien avec le projet
 
-Kafka et le moniteur ne sont pas encore implémentés dans le dépôt. Le TP apporte les notions nécessaires, mais il ne faut pas présenter cette fonctionnalité comme terminée.
+Le service philosophe publie les événements START_EATING et FINISH_EATING dans le topic philosopher-events. Le monitor-service les consomme et expose le dernier état observé de chaque philosophe sur /api/monitor/philosophers.
 
 ## TP4 — Enregistrement et découverte de services
 
@@ -307,11 +308,10 @@ Le service philosophe utilise Retry, Circuit Breaker et fallback pour ses appels
 
 ## Ce qu'il ne faut pas prétendre à la soutenance
 
-- Le projet n'implémente pas encore Kafka et le moniteur.
 - Le protocole distribué par jetons n'est pas implémenté.
 - ZooKeeper n'est pas intégré.
-- Kubernetes et les déploiements Docker applicatifs ne sont pas intégrés.
+- Kubernetes et les déploiements automatisés ne sont pas intégrés.
+- Les tests d'intégration Kafka avec un broker réel restent à exécuter.
 - Les tests actuels ne constituent pas une preuve formelle de correction.
-- Le TimeLimiter n'est pas activé dans le service philosophe.
 
 Présenter précisément ce qui fonctionne et ce qui reste à faire est préférable à revendiquer des fonctionnalités qui ne sont pas présentes.
